@@ -117,3 +117,19 @@ test('bad configuration and failed delivery never break the page', async () => {
     console.error = original;
   }
 });
+
+test('marks crawlers and browser automation without sending the user agent', async () => {
+  const batches = [];
+  const handler = createLoviginHandler(config, async (_, init) => {
+    batches.push(JSON.parse(String(init?.body)));
+    return new Response(null, { status: 202 });
+  });
+  await handler(request('/', { 'user-agent': 'Googlebot/2.1' }));
+  await handler(request('/', { 'user-agent': 'Mozilla/5.0' }));
+  await handler(new Request('https://example.com/api/lovigin', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: '/', automated: true })
+  }));
+  assert.deepEqual(batches.map(batch => batch.isBot), [true, undefined, true]);
+  assert.doesNotMatch(JSON.stringify(batches), /Googlebot|Mozilla/);
+});

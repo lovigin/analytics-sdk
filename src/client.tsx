@@ -2,15 +2,12 @@
 
 import { useParams, usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { rememberCampaign } from './events.js';
+import { OPT_OUT_COOKIE, optedOut } from './opt-out.js';
 import { safeRouteTemplate } from './route.js';
 import { UTM_KEYS, utmFromSearch } from './utm.js';
 
-const OPT_OUT_COOKIE = 'lovigin_analytics_opt_out';
-
-function optedOut(): boolean {
-  return document.cookie.split(';').some(part => part.trim() === `${OPT_OUT_COOKIE}=1`) ||
-    (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
-}
+export { trackEvent } from './events.js';
 
 /** Counts rendered page navigations, including client-side Next.js navigation. */
 export function LoviginAnalytics({ endpoint = '/api/lovigin' }: { endpoint?: string }) {
@@ -23,6 +20,7 @@ export function LoviginAnalytics({ endpoint = '/api/lovigin' }: { endpoint?: str
     lastPath.current = pathname;
     if (optedOut()) return;
     const search = location.pathname === pathname ? location.search : '';
+    rememberCampaign(search);
     void (async () => {
       let utm = {};
       if (UTM_KEYS.some(key => new URLSearchParams(search).has(key))) {
@@ -40,7 +38,7 @@ export function LoviginAnalytics({ endpoint = '/api/lovigin' }: { endpoint?: str
       await fetch(endpoint, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ path: route, ...(Object.keys(utm).length ? { utm } : {}) }),
+        body: JSON.stringify({ path: route, ...(navigator.webdriver ? { automated: true } : {}), ...(Object.keys(utm).length ? { utm } : {}) }),
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
         keepalive: true

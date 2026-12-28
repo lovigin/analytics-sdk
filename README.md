@@ -10,14 +10,44 @@ SDK 0.5.0 supports `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, an
 
 The browser first asks your existing same-origin handler for the enabled field names, without sending UTM values. Only enabled, validated values are then submitted with one page view. Your server and the Lovigin API both filter them again. Configuration is cached on your server for up to one minute; the API's current selection remains authoritative. Configuration failures omit UTM but still count the page view. No token is sent to the browser.
 
-UTM is counted separately per UTC day, parameter, and normalized value, not as a visitor profile or multi-touch attribution. Campaign values are not saved in cookies, local storage, or linked to later navigations. Reports show groups after at least five tagged page views. Disabling a field stops new aggregation but does not erase existing data; retention and Delete all data also apply to UTM.
+UTM is counted separately per UTC day, parameter, and normalized value, not as a visitor profile or multi-touch attribution. Campaign values are not saved in cookies or local storage, and later page views are not attributed to them. The campaign is held in page memory only for the conversion events described below. Reports show groups after at least five tagged page views. Disabling a field stops new aggregation but does not erase existing data; retention and Delete all data also apply to UTM.
 
 Values are lowercased, limited to 96 characters, and restricted to letters, numbers, spaces, dots, hyphens and underscores. Obvious email/URL/numeric-identifier formats and duplicate parameters are discarded. This filtering cannot detect every personal identifier: **never place personal or sensitive data in UTM values**. Click IDs, arbitrary URL parameters, and complete URLs are not collected. Optional campaign measurement is not a blanket guarantee of exemption from consent requirements.
+
+## Web conversion events
+
+SDK 0.6.0 adds aggregate event counters. Each site chooses its own names. List them in your route handler (up to 50; lowercase letters, digits and underscores, starting with a letter, at most 40 characters):
+
+```ts
+export const POST = createLoviginHandler({
+  token: process.env.LOVIGIN_TOKEN!,
+  events: ['cta_click', 'register_open', 'register_done', 'checkout_open'],
+});
+```
+
+Then call them from client components:
+
+```tsx
+import { trackEvent } from '@lovigin/next/client';
+
+<button onClick={() => trackEvent('cta_click')}>Get the web version</button>
+
+// When the sign-up form opens:
+trackEvent('register_open');
+// After the server confirms that the account was created:
+trackEvent('register_done');
+// When checkout opens, before any redirect:
+trackEvent('checkout_open');
+```
+
+`trackEvent` returns immediately, never throws, and respects the opt-out and Global Privacy Control. Names missing from `events` are rejected with status 400. Use static names only, never user IDs or other personal data. Call it from an event handler or a guarded effect: every call counts, including repeated renders and React Strict Mode's double effects in development. Events work inside sections listed in `exclude`, because no page address is sent; only the event name, day, bot flag and campaign reach Lovigin.
+
+`utm_campaign` is attached automatically when that switch is enabled in the project's settings. It comes from the current URL or, after client-side navigation, from the latest tagged URL held in page memory. Nothing is written to cookies or storage, so a full page load (including an OAuth or email-confirmation redirect) clears it. In that case keep `utm_campaign` in the link or pass it yourself: `trackEvent('register_done', { campaign: 'summer-sale' })`. Unlike page views, an event sends the campaign to your own server in the same request, and your server drops it if the switch is off. Campaign groups appear after at least five events of the same type. If you use a custom handler address, pass `{ endpoint }`.
 
 ## Installation
 
 ```sh
-npm install @lovigin/next@^0.5.0
+npm install @lovigin/next@^0.6.0
 ```
 
 Put the complete one-time token from your Lovigin dashboard in your site's **server** environment (not `NEXT_PUBLIC_`):
